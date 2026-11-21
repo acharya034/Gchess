@@ -1415,8 +1415,10 @@ static void netTask(void*) {
     for (;;) {
         NetCmd c;
         while (xQueueReceive(qNet, &c, 0) == pdTRUE) handleCmd(c);
-        if (!otaIsBusy() || WiFi.status() != WL_CONNECTED) wifiTick();   // no roaming/rescans during an update        if (otaNetTick()) { vTaskDelay(pdMS_TO_TICKS(2)); continue; }   // true while a download runs: all polling below is paused
+        if (!otaIsBusy() || WiFi.status() != WL_CONNECTED) wifiTick();   // no roaming/rescans during an update
+        if (otaNetTick()) { vTaskDelay(pdMS_TO_TICKS(2)); continue; }   // true while a download runs: all polling below is paused
         if (gLinkOn) linkSrv.handleClient();
+        dbgWebTick();   // web debug console (starts itself when Wi-Fi is up)
         if (gNeedAccount && gLoggedIn && WiFi.status() == WL_CONNECTED) {
             static uint32_t t = 0;
             if (millis() - t > 6000) {

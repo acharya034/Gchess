@@ -19,20 +19,15 @@
 #define LINK_SITE_URL "https://acharya034.github.io/Gchess-Server/"
 #define LICHESS_HOST  "lichess.org"
 
-// ---------- Serial debug switches (1 = print, 0 = silent) ---------------------------
-// Open the serial monitor at 115200. Every line looks like:
-//   [   12.345] C1 NET    >> GET https://lichess.org/api/account
-//    time(s)    core cat   message
-#define DBG_TOUCH   0   // every touch down / up / move (moves are rate limited)
-#define DBG_UI      0  // page changes, buttons, menus, dialogs, notifications
-#define DBG_EVT     0   // every message between core 0 (UI) and core 1 (network)
-#define DBG_NET     1   // Wi-Fi, Lichess streams, game slots
-#define DBG_HTTP    0   // full requests and responses (url, headers, body)
-#define DBG_GAME    0  // moves, hints, wrong-move alarms, board ownership
-#define DBG_SENS    0  // hall sensor changes (which squares changed)
-#define DBG_POWER   0   // power button, battery, charger
-#define DBG_SYS     1  // boot info, free memory every 10 s, task stack usage
-#define DBG_SETUP   0   // board setup engine (put with the other DBG_ flags)
+// ---------- Debug output ----------------------------------------------------------------
+// Categories are no longer switched here. After boot EVERYTHING is OFF; switch categories while the
+// board runs: type  help  in the USB serial monitor (115200, "Newline") or in the web console
+//   http://<board ip>:8080/   (no USB needed, same Wi-Fi). The list of categories is in debug.h.
+#define DBG_BOOT_MASK   0x0000   // categories ON at boot: bit 0 = no.1 TOUCH, bit 1 = UI, bit 2 = EVT, bit 3 = NET ...
+                                 // (0x0000 = all off, 0x0100 = SYS only, 0x03FF = all)
+#define DBG_WEB_ENABLE  1        // 1 = start the web console when Wi-Fi is connected
+#define DBG_WEB_PORT    8080
+#define DBG_RING_SIZE   4096     // RAM used for the web console history (bytes)
 #define DEBUG_SHOW_SECRETS 0   // 1 = print full Lichess tokens (careful!)
 
 // ---------- Pins (ESP32 DevKit, 30 pin) ---------------------------------------------

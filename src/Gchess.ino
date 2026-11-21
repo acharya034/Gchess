@@ -71,6 +71,7 @@ static void uiTask(void*) {
   for (;;) {
     uiTouchPump();
     uiPumpEvents();
+    dbgSerialPoll();   // commands typed in the USB serial monitor (help, sys, net-o ...)
     // Boot check (F): once, after the first debounced sensor frame (+ margin)
     if (!gBootChecked && boardReady() && millis() - bootAt > (uint32_t)SENSOR_DEBOUNCE * SENSOR_SCAN_MS * 2) {
       uint64_t o = boardOccupancy();
