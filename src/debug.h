@@ -314,7 +314,11 @@ poll();state();setInterval(state,2000);
 </script></body></html>)HTML";
 
 static WebServer dbgSrv(DBG_WEB_PORT);
-static bool gDbgWebUp = false;
+static bool gDbgWebUp = false;               // server is listening
+static bool gDbgRoutes = false;              // routes are registered (only once, even after a stop / start)
+static bool gDbgMdnsUp = false;              // mDNS responder is running (costs ~10 KB of heap)
+static uint32_t gDbgLastIp = 0;
+static volatile bool gDbgWebHold = false;    // true while an OTA check / download needs the RAM
 
 static void dbgWebRoot() { dbgSrv.send_P(200, "text/html", DBG_PAGE); }
 
@@ -356,25 +360,53 @@ static void dbgWebState() {
   dbgSrv.send(200, "application/json", s);
 }
 
+// Switch the web console and mDNS off right now and give their RAM back (same task as dbgWebTick: the network task).
+inline void dbgWebStop() {
+#if DBG_WEB_ENABLE
+  if (gDbgMdnsUp) {
+    MDNS.end();
+    gDbgMdnsUp = false;
+  }
+  if (gDbgWebUp) {
+    dbgSrv.client().stop();
+    dbgSrv.stop();
+    gDbgWebUp = false;
+  }
+  gDbgLastIp = 0;                                       // announce again when it is switched back on
+#endif
+}
+
+// OTA: a TLS connection to GitHub needs almost all free RAM, so the web console and mDNS step aside while an
+// update check / download runs. dbgWebTick() starts them again by itself after dbgWebRelease().
+inline void dbgWebHold() {
+  gDbgWebHold = true;
+  dbgWebStop();
+}
+inline void dbgWebRelease() { gDbgWebHold = false; }
+
 // Call often from the network task (core 1). Starts the server once Wi-Fi is connected and
 // announces the board again whenever the network (IP address) changes.
 inline void dbgWebTick() {
 #if DBG_WEB_ENABLE
-  static uint32_t lastIp = 0;
+  if (gDbgWebHold) return;                              // an OTA check / download is using the RAM
   if (WiFi.status() != WL_CONNECTED) return;
   uint32_t ip = (uint32_t)WiFi.localIP();
   if (!gDbgWebUp) {
-    dbgSrv.on("/", HTTP_GET, dbgWebRoot);
-    dbgSrv.on("/log", HTTP_GET, dbgWebLog);
-    dbgSrv.on("/cmd", HTTP_GET, dbgWebCmd);
-    dbgSrv.on("/state", HTTP_GET, dbgWebState);
+    if (!gDbgRoutes) {
+      dbgSrv.on("/", HTTP_GET, dbgWebRoot);
+      dbgSrv.on("/log", HTTP_GET, dbgWebLog);
+      dbgSrv.on("/cmd", HTTP_GET, dbgWebCmd);
+      dbgSrv.on("/state", HTTP_GET, dbgWebState);
+      gDbgRoutes = true;
+    }
     dbgSrv.begin();
     gDbgWebUp = true;
   }
-  if (ip != lastIp) {                                   // first connect, or a different network / new IP
-    lastIp = ip;
-    MDNS.end();
-    if (MDNS.begin(DBG_MDNS_NAME)) MDNS.addService("http", "tcp", DBG_WEB_PORT);
+  if (ip != gDbgLastIp) {                               // first connect, or a different network / new IP
+    gDbgLastIp = ip;
+    if (gDbgMdnsUp) MDNS.end();
+    gDbgMdnsUp = MDNS.begin(DBG_MDNS_NAME);
+    if (gDbgMdnsUp) MDNS.addService("http", "tcp", DBG_WEB_PORT);
     dbgReply("web console: http://%s:%d/  or  http://%s.local:%d/", WiFi.localIP().toString().c_str(), DBG_WEB_PORT, DBG_MDNS_NAME, DBG_WEB_PORT);
   }
   dbgSrv.handleClient();

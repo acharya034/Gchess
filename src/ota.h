@@ -219,9 +219,21 @@ struct OtaConn {
 
 static void otaHttpErr(int code, char* out, size_t n) {
     if (code >= 300 && code < 400) strlcpy(out, "Too many redirects", n);
-    else if (code < 0) strlcpy(out, "Connection failed", n);
+    else if (code < 0) snprintf(out, n, "Connection failed (%uK free)", (unsigned)(ESP.getFreeHeap() / 1024));   // a low number = out of RAM, not a network problem
     else snprintf(out, n, "Server error %d", code);
 }
+
+// The web console + mDNS (debug.h) hold ~10 KB that the TLS handshake to GitHub needs. They are switched off for
+// the lifetime of this object and come back by themselves afterwards. on=false: do nothing (e.g. a game is running).
+struct OtaWebHold {
+    bool on;
+    explicit OtaWebHold(bool o = true) : on(o) {
+        if (on) dbgWebHold();
+    }
+    ~OtaWebHold() {
+        if (on) dbgWebRelease();
+    }
+};
 
 static void otaPostErr(const char* txt, const char* ver = "") { uiPost(UE_OTA, ver, txt, OTA_ERROR, 0); }
 static void otaPostCheckFail(const char* txt) { uiPost(UE_OTA, "", txt, OTA_CHECK_FAIL, 0); }
@@ -424,6 +436,7 @@ static void otaManualCheck() {
     char err[40];
     if (WiFi.status() != WL_CONNECTED) return otaPostCheckFail("No Wi-Fi connection");
     if (anyGameActive()) return otaPostCheckFail("Online game in progress");
+    OtaWebHold webHold;                                  // before the heap test: the console / mDNS RAM counts as free
     if (ESP.getFreeHeap() < OTA_CHECK_MIN_HEAP) hReq.close();
     if (ESP.getFreeHeap() < OTA_CHECK_MIN_HEAP) return otaPostCheckFail("Low memory");
     if (!otaFetchManifest(MANIFEST_URL, OTA_MANIFEST_MAX, err, sizeof(err))) return otaPostCheckFail(err);
@@ -460,6 +473,7 @@ struct OtaRun {
 static OtaRun gOtaR;
 
 static void otaCleanup() {
+    dbgWebRelease();                                    // download over (done or failed): web console + mDNS may start again
     gOtaR.conn.close();
     if (gOtaR.shaInit) {
         mbedtls_sha256_free(&gOtaR.sha);
@@ -623,6 +637,7 @@ static void otaStartDownload(int idx, const char* ver) {
     r.startedAt = r.lastData = r.lastBytesAt = millis();
 
     gOtaBusy = true;                                    // pause all polling in netTask
+    dbgWebHold();                                       // web console + mDNS give their RAM back (released in otaCleanup)
     hReq.close();                                       // give the ~45 KB of the kept-alive socket back
     uint32_t fh = ESP.getFreeHeap(), blk = ESP.getMaxAllocHeap();
     DBG(NET, "ota: starting v%s, free heap %u, largest block %u", r.e.ver, (unsigned)fh, (unsigned)blk);
@@ -688,6 +703,7 @@ static bool otaNetTick() {
     }
 
     if (conn && gOtaManifestDue && (int32_t)(now - gOtaNextTry) >= 0) {
+        OtaWebHold webHold(!anyGameActive());            // idle: web console + mDNS step aside for the check (never during a game)
         if (!anyGameActive() && ESP.getFreeHeap() < OTA_CHECK_MIN_HEAP) hReq.close();   // give back the kept-alive Lichess socket first
         if (anyGameActive() || ESP.getFreeHeap() < OTA_CHECK_MIN_HEAP) {
             DBG(NET, "ota: check deferred (game=%d, free heap %u, need %u)", (int)anyGameActive(), (unsigned)ESP.getFreeHeap(), (unsigned)OTA_CHECK_MIN_HEAP);
