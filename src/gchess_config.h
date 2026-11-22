@@ -27,6 +27,7 @@
                                  // (0x0000 = all off, 0x0100 = SYS only, 0x03FF = all)
 #define DBG_WEB_ENABLE  1        // 1 = start the web console when Wi-Fi is connected
 #define DBG_WEB_PORT    8080
+#define DBG_MDNS_NAME   "gchess"  // fixed address: http://gchess.local:8080/ (works on any network)
 #define DBG_RING_SIZE   4096     // RAM used for the web console history (bytes)
 #define DEBUG_SHOW_SECRETS 0   // 1 = print full Lichess tokens (careful!)
 

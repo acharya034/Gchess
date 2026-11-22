@@ -22,6 +22,7 @@
 #include <Arduino.h>
 #include <WiFi.h>
 #include <WebServer.h>
+#include <ESPmDNS.h>
 #include <stdarg.h>
 #include <ctype.h>
 #include <freertos/FreeRTOS.h>
@@ -355,18 +356,26 @@ static void dbgWebState() {
   dbgSrv.send(200, "application/json", s);
 }
 
-// Call often from the network task (core 1). Starts the server once Wi-Fi is connected.
+// Call often from the network task (core 1). Starts the server once Wi-Fi is connected and
+// announces the board again whenever the network (IP address) changes.
 inline void dbgWebTick() {
 #if DBG_WEB_ENABLE
+  static uint32_t lastIp = 0;
+  if (WiFi.status() != WL_CONNECTED) return;
+  uint32_t ip = (uint32_t)WiFi.localIP();
   if (!gDbgWebUp) {
-    if (WiFi.status() != WL_CONNECTED) return;
     dbgSrv.on("/", HTTP_GET, dbgWebRoot);
     dbgSrv.on("/log", HTTP_GET, dbgWebLog);
     dbgSrv.on("/cmd", HTTP_GET, dbgWebCmd);
     dbgSrv.on("/state", HTTP_GET, dbgWebState);
     dbgSrv.begin();
     gDbgWebUp = true;
-    dbgReply("web console ready: http://%s:%d/", WiFi.localIP().toString().c_str(), DBG_WEB_PORT);
+  }
+  if (ip != lastIp) {                                   // first connect, or a different network / new IP
+    lastIp = ip;
+    MDNS.end();
+    if (MDNS.begin(DBG_MDNS_NAME)) MDNS.addService("http", "tcp", DBG_WEB_PORT);
+    dbgReply("web console: http://%s:%d/  or  http://%s.local:%d/", WiFi.localIP().toString().c_str(), DBG_WEB_PORT, DBG_MDNS_NAME, DBG_WEB_PORT);
   }
   dbgSrv.handleClient();
 #endif

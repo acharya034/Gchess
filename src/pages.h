@@ -2236,7 +2236,10 @@ static void aboutDraw() {
     gfxText(120, 200, s, 1, T.dim, TD_TC);
     snprintf(s, 64, "Sessions %u   uptime %us", gAn.sessions, millis() / 1000);
     gfxText(120, 220, s, 1, T.dim, TD_TC);
-    gfxText(120, 250, "Made with love for real chess.", 1, T.accent, TD_TC);
+    if (WiFi.status() == WL_CONNECTED) snprintf(s, 64, "Debug: %s:%d", WiFi.localIP().toString().c_str(), DBG_WEB_PORT);
+    else snprintf(s, 64, "Debug: no Wi-Fi");
+    gfxText(120, 237, s, 1, T.dim, TD_TC);
+    gfxText(120, 254, "Made with love for real chess.", 1, T.accent, TD_TC);
 }
 
 // OTA page: check for updates, show progress and result.
